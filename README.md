@@ -37,7 +37,7 @@ Beacon (ПК → iPhone, UDP broadcast **53536**, раз в секунду): `IG
 
 ## iPhone
 
-1. Скачай артефакт `iGamepad-ipa` из последнего запуска workflow **build-ipa** (вкладка Actions в репозитории).
+1. Скачай `iGamepad.ipa` со страницы релиза **Latest build**: https://github.com/besiple/gamepad/releases/download/latest/iGamepad.ipa (или из артефакта `iGamepad-ipa` последнего запуска workflow **build-ipa** во вкладке Actions).
 2. Установи `iGamepad.ipa` своим способом сайдлоада (подпись/сертификат).
 3. Запусти сервер на ПК, открой приложение на iPhone (оба в одной Wi-Fi сети). При первом запуске разреши «Локальная сеть».
 4. Плашка сверху: зелёная — ПК найден и отвечает; красная — нет ответа (проверь IP/фаервол); тап по плашке — ручной ввод IP.

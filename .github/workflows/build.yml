@@ -83,6 +83,15 @@ jobs:
           path: iGamepad.ipa
           if-no-files-found: error
 
+      - name: Attach IPA to rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest build
+          prerelease: true
+          files: iGamepad.ipa
+          fail_on_unmatched_files: true
+
       - name: Publish failure log to ci-log branch
         if: failure()
         run: |
