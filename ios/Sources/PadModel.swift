@@ -127,6 +127,16 @@ final class PadModel: ObservableObject {
         lock.unlock()
     }
 
+    func setRightStick(_ x: CGFloat, _ y: CGFloat) {
+        let cx = max(-1.0, min(1.0, Double(x)))
+        let cy = max(-1.0, min(1.0, Double(y)))
+        lock.lock()
+        rx = Int16(max(-32767.0, min(32767.0, cx * 32767.0)))
+        ry = Int16(max(-32767.0, min(32767.0, cy * 32767.0)))
+        dirty = true
+        lock.unlock()
+    }
+
     // MARK: - Sending
 
     func reconnect() {

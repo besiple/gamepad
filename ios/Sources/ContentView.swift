@@ -11,14 +11,16 @@ struct ContentView: View {
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
-            let face = h * 0.165          // ABXY diameter
-            let dpad = h * 0.38           // D-pad diameter
-            let stick = h * 0.60          // left joystick diameter
-            let pillW = h * 0.21          // shoulder pill width
-            let pillH = h * 0.092         // shoulder pill height
-            let sys = h * 0.092           // back/guide/start circle
-            let edge = h * 0.042
-            let gap = h * 0.022
+            let stick = h * 0.40           // each joystick diameter
+            let dpad = h * 0.30           // D-pad diameter
+            let face = h * 0.14           // ABXY button diameter
+            let sys = h * 0.085           // Back/Guide/Start circle
+            let pillW = h * 0.20          // shoulder pill width
+            let pillH = h * 0.078         // shoulder pill height
+            let edgeX = h * 0.045
+            let edgeTop = h * 0.035
+            let edgeBottom = h * 0.045
+            let gap = h * 0.02
 
             ZStack {
                 // Background: soft radial vignette
@@ -28,59 +30,66 @@ struct ContentView: View {
                 // LB / LT (top left)
                 HStack(spacing: gap) {
                     PadButtonView("LB", width: pillW, height: pillH, corner: pillH / 2,
-                                  textSize: h * 0.038, bit: PadButton.lb, model: model)
+                                  textSize: h * 0.036, bit: PadButton.lb, model: model)
                     PadButtonView("LT", width: pillW, height: pillH, corner: pillH / 2,
-                                  textSize: h * 0.038, bit: PadButton.lt, model: model)
+                                  textSize: h * 0.036, bit: PadButton.lt, model: model)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(.leading, edge)
-                .padding(.top, edge)
+                .padding(.leading, edgeX)
+                .padding(.top, edgeTop)
 
                 // RT / RB (top right)
                 HStack(spacing: gap) {
                     PadButtonView("RT", width: pillW, height: pillH, corner: pillH / 2,
-                                  textSize: h * 0.038, bit: PadButton.rt, model: model)
+                                  textSize: h * 0.036, bit: PadButton.rt, model: model)
                     PadButtonView("RB", width: pillW, height: pillH, corner: pillH / 2,
-                                  textSize: h * 0.038, bit: PadButton.rb, model: model)
+                                  textSize: h * 0.036, bit: PadButton.rb, model: model)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.trailing, edge)
-                .padding(.top, edge)
+                .padding(.trailing, edgeX)
+                .padding(.top, edgeTop)
 
-                // Left stick (bottom left)
-                JoystickView(model: model, diameter: stick)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .padding(.leading, edge)
-                    .padding(.bottom, edge * 0.9)
+                // Left column: D-pad above left joystick (movement)
+                VStack(spacing: gap) {
+                    DPadView(model: model, diameter: dpad)
+                    JoystickView(diameter: stick) { x, y in
+                        model.setLeftStick(x, y)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .padding(.leading, edgeX)
+                .padding(.bottom, edgeBottom)
+
+                // Right column: ABXY above right joystick (camera)
+                VStack(spacing: gap) {
+                    ABXYView(model: model, btn: face)
+                    JoystickView(diameter: stick) { x, y in
+                        model.setRightStick(x, y)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, edgeX)
+                .padding(.bottom, edgeBottom)
 
                 // Status pill (top center)
                 statusPill(h: h)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, h * 0.022)
 
-                // Back / Guide / Start + D-pad (bottom center)
-                VStack(spacing: h * 0.035) {
-                    HStack(spacing: h * 0.04) {
-                        PadButtonView("Back", symbol: "rectangle.on.rectangle",
-                                      width: sys, height: sys, corner: sys / 2,
-                                      textSize: h * 0.034, bit: PadButton.back, model: model)
-                        PadButtonView("Guide", symbol: "smallcircle.filled.circle",
-                                      width: sys, height: sys, corner: sys / 2,
-                                      textSize: h * 0.036, bit: PadButton.guide, model: model)
-                        PadButtonView("Start", symbol: "line.3.horizontal",
-                                      width: sys, height: sys, corner: sys / 2,
-                                      textSize: h * 0.036, bit: PadButton.start, model: model)
-                    }
-                    DPadView(model: model, diameter: dpad)
+                // Back / Guide / Start (center)
+                HStack(spacing: h * 0.04) {
+                    PadButtonView("Back", symbol: "rectangle.on.rectangle",
+                                  width: sys, height: sys, corner: sys / 2,
+                                  textSize: h * 0.032, bit: PadButton.back, model: model)
+                    PadButtonView("Guide", symbol: "smallcircle.filled.circle",
+                                  width: sys, height: sys, corner: sys / 2,
+                                  textSize: h * 0.034, bit: PadButton.guide, model: model)
+                    PadButtonView("Start", symbol: "line.3.horizontal",
+                                  width: sys, height: sys, corner: sys / 2,
+                                  textSize: h * 0.034, bit: PadButton.start, model: model)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, edge * 0.9)
-
-                // A / B / X / Y (bottom right)
-                ABXYView(model: model, btn: face)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(.trailing, edge * 1.1)
-                    .padding(.bottom, edge * 0.9)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, h * 0.13)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -163,7 +172,7 @@ struct ABXYView: View {
     private func face(_ title: String, bit: UInt32, color: UIColor, x: CGFloat, y: CGFloat) -> some View {
         PadButtonView(title,
                       width: btn, height: btn, corner: btn / 2,
-                      textSize: btn * 0.44,
+                      textSize: btn * 0.46,
                       labelColor: Color(color),
                       pressed: color.withAlphaComponent(0.50),
                       pressedStroke: color.withAlphaComponent(0.95),

@@ -260,8 +260,8 @@ struct JoystickRepresentable: UIViewRepresentable {
 }
 
 struct JoystickView: View {
-    let model: PadModel
     let diameter: CGFloat
+    let onChange: (CGFloat, CGFloat) -> Void
     @State private var knob: CGSize = .zero
 
     var body: some View {
@@ -293,7 +293,7 @@ struct JoystickView: View {
         .overlay(
             JoystickRepresentable { x, y in
                 knob = CGSize(width: x * travel, height: y * travel)
-                model.setLeftStick(x, y)
+                onChange(x, y)
             }
         )
     }

@@ -2,7 +2,7 @@
 
 iPhone как геймпад для Linux-ПК. Без App Store, без рекламы, без облака — всё по локальному Wi-Fi.
 
-- **ios/** — нативное iOS-приложение (SwiftUI, iOS 15+): экранный геймпад (стик, D-pad, ABXY, LB/RB/LT/RT, Back/Guide/Start), автопоиск ПК по UDP-broadcast, ручной ввод IP.
+- **ios/** — нативное iOS-приложение (SwiftUI, iOS 15+): экранный геймпад в стиле NVIDIA GeForce NOW overlay — два стика (левый: движение, правый: камера), D-pad, ABXY, LB/RB/LT/RT, Back/Guide/Start; автопоиск ПК по UDP-broadcast, ручной ввод IP.
 - **pc/igamepad_server.py** — сервер для Linux (чистый Python 3, без зависимостей): принимает пакеты по UDP и создаёт через `/dev/uinput` виртуальный **Xbox 360-геймпад** (`045e:028e`) — его видят SDL, Wine/Proton и нативные игры.
 - **.github/workflows/build.yml** — сборка неподписанного `.ipa` на macOS-раннере GitHub Actions (артефакт `iGamepad-ipa`).
 
