@@ -1,0 +1,89 @@
+name: build-ipa
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project iGamepad.xcodeproj \
+            -target iGamepad \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee ../build.log
+
+      - name: Patch Info.plist
+        run: |
+          APP=$(find ios/build -type d -name '*.app' -maxdepth 6 | head -1)
+          PL="$APP/Info.plist"
+          echo "APP=$APP"
+          test -f "$PL"
+          PB=/usr/libexec/PlistBuddy
+          $PB -c "Delete :NSLocalNetworkUsageDescription" "$PL" 2>/dev/null || true
+          $PB -c "Add :NSLocalNetworkUsageDescription string iGamepad sends controller input to your PC over the local network." "$PL"
+          $PB -c "Delete :UISupportedInterfaceOrientations" "$PL" 2>/dev/null || true
+          $PB -c "Add :UISupportedInterfaceOrientations array" "$PL"
+          $PB -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$PL"
+          $PB -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" "$PL"
+          $PB -c "Delete :UIRequiresFullScreen" "$PL" 2>/dev/null || true
+          $PB -c "Add :UIRequiresFullScreen bool true" "$PL"
+          $PB -c "Delete :UIStatusBarHidden" "$PL" 2>/dev/null || true
+          $PB -c "Add :UIStatusBarHidden bool true" "$PL"
+          $PB -c "Delete :UIViewControllerBasedStatusBarAppearance" "$PL" 2>/dev/null || true
+          $PB -c "Add :UIViewControllerBasedStatusBarAppearance bool false" "$PL"
+          $PB -c "Delete :CFBundleDisplayName" "$PL" 2>/dev/null || true
+          $PB -c "Add :CFBundleDisplayName string iGamepad" "$PL"
+          $PB -c "Add :UILaunchScreen dict" "$PL" 2>/dev/null || true
+          $PB -c "Print" "$PL"
+
+      - name: Package IPA
+        run: |
+          APP=$(find ios/build -type d -name '*.app' -maxdepth 6 | head -1)
+          test -d "$APP"
+          rm -rf out Payload
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry ../iGamepad.ipa Payload)
+          ls -la iGamepad.ipa
+          unzip -l iGamepad.ipa | head -20
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: iGamepad-ipa
+          path: iGamepad.ipa
+          if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore

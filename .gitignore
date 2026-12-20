@@ -1,0 +1,9 @@
+ios/build/
+DerivedData/
+out/
+Payload/
+*.ipa
+*.xcuserstate
+xcuserdata/
+__pycache__/
+*.pyc
