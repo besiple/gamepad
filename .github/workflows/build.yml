@@ -83,12 +83,23 @@ jobs:
           path: iGamepad.ipa
           if-no-files-found: error
 
-      - name: Attach IPA to rolling release
+      - name: Remove old rolling 'latest' release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete latest --yes --cleanup-tag || true
+
+      - name: Attach IPA to release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Latest build
-          prerelease: true
+          tag_name: v1.0
+          name: iGamepad v1.0
+          body: |
+            iPhone как геймпад для Linux-ПК по Wi-Fi.
+
+            Установка: скачай `iGamepad.ipa` и поставь сайдлоадом (подпись своим сертификатом).
+            На ПК: `pc/igamepad_server.py` из репозитория (нужен `/dev/uinput`).
+          prerelease: false
+          make_latest: true
           files: iGamepad.ipa
           fail_on_unmatched_files: true
 
