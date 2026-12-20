@@ -14,6 +14,7 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .disableAutocorrection(true)
                     Toggle("Искать ПК автоматически", isOn: $model.autoDiscover)
+                        .tint(Color(red: 0.463, green: 0.725, blue: 0.0))
                 } header: {
                     Text("Компьютер")
                 } footer: {
@@ -28,6 +29,7 @@ struct SettingsView: View {
                     .disabled(ipText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .tint(Color(red: 0.463, green: 0.725, blue: 0.0))
             .navigationTitle("iGamepad")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
