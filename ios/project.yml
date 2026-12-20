@@ -33,3 +33,12 @@ targets:
         INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: "NO"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "iGamepad sends controller input to your PC over the local network."
+schemes:
+  iGamepad:
+    build:
+      targets:
+        iGamepad: all
+    run:
+      config: Release
+    archive:
+      config: Release
