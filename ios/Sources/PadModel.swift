@@ -54,6 +54,7 @@ final class PadModel: ObservableObject {
 
     @Published var beaconIP: String = ""
     @Published var beaconAlive: Bool = false
+    @Published var ackAlive: Bool = false
 
     private let lock = NSLock()
     private var buttons: UInt32 = 0
@@ -72,6 +73,7 @@ final class PadModel: ObservableObject {
     private var timer: DispatchSourceTimer?
     private var lastSend = Date.distantPast
     private var lastBeacon = Date.distantPast
+    private var lastAck = Date.distantPast
     private var started = false
 
     init() {
@@ -86,6 +88,13 @@ final class PadModel: ObservableObject {
         startBeaconListener()
         reconnect()
         startTimer()
+    }
+
+    /// Called when the app returns to the foreground: re-arm listener and socket.
+    func becameActive() {
+        guard started else { return }
+        startBeaconListener()
+        reconnect()
     }
 
     // MARK: - Input state
@@ -126,12 +135,40 @@ final class PadModel: ObservableObject {
             guard let self = self else { return }
             self.sender?.cancel()
             self.sender = nil
+            DispatchQueue.main.async {
+                if self.ackAlive { self.ackAlive = false }
+            }
             guard !ip.isEmpty, let port = NWEndpoint.Port(rawValue: PadModel.inputPort) else { return }
             let params = NWParameters.udp
             params.allowLocalEndpointReuse = true
             let conn = NWConnection(host: NWEndpoint.Host(ip), port: port, using: params)
             conn.start(queue: self.netQueue)
             self.sender = conn
+            self.receiveAck(conn)
+        }
+    }
+
+    private func receiveAck(_ conn: NWConnection) {
+        conn.receiveMessage { [weak self, weak conn] data, _, _, error in
+            guard let self = self, let conn = conn, error == nil else { return }
+            if let data = data, let text = String(data: data, encoding: .utf8), text.hasPrefix("IGP2") {
+                DispatchQueue.main.async { self.handleAck() }
+            }
+            if self.sender === conn {
+                self.receiveAck(conn)
+            }
+        }
+    }
+
+    private func handleAck() {
+        lastAck = Date()
+        if !ackAlive { ackAlive = true }
+        let stamp = lastAck
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self = self else { return }
+            if self.lastAck == stamp {
+                self.ackAlive = false
+            }
         }
     }
 
@@ -175,6 +212,8 @@ final class PadModel: ObservableObject {
     private func startBeaconListener() {
         netQueue.async { [weak self] in
             guard let self = self else { return }
+            self.listener?.cancel()
+            self.listener = nil
             guard let port = NWEndpoint.Port(rawValue: PadModel.beaconPort) else { return }
             do {
                 let params = NWParameters.udp
@@ -197,8 +236,12 @@ final class PadModel: ObservableObject {
     }
 
     private func receiveBeacon(_ conn: NWConnection) {
-        conn.receiveMessage { [weak self] data, _, _, _ in
+        conn.receiveMessage { [weak self] data, _, _, error in
             guard let self = self else {
+                conn.cancel()
+                return
+            }
+            if error != nil {
                 conn.cancel()
                 return
             }

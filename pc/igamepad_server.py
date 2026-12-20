@@ -16,6 +16,9 @@ Packets (little endian, 22 bytes):
 
 Beacon (PC -> phone, UDP broadcast to 255.255.255.255:53536, every second):
     "IGP1 <ip> <port>"
+
+Ack (PC -> phone, unicast reply to every input packet):
+    "IGP2\n"
 """
 import argparse
 import fcntl
@@ -374,6 +377,10 @@ def main():
                 parsed = parse_packet(data) if data else None
                 if parsed is not None:
                     pad.apply(*parsed)
+                    try:
+                        sock.sendto(b"IGP2\n", addr)
+                    except OSError:
+                        pass
                     last_packet = time.monotonic()
                     buttons, lx, ly, rx, ry, lt, rt = parsed
                     state_active = buttons != 0 or (lx, ly, rx, ry, lt, rt) != (0,) * 6

@@ -3,6 +3,7 @@ import UIKit
 
 struct ContentView: View {
     @ObservedObject var model: PadModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showSettings = false
 
     private let accent = Color(red: 0.13, green: 0.75, blue: 0.82)
@@ -91,23 +92,27 @@ struct ContentView: View {
             UIApplication.shared.isIdleTimerDisabled = true
             model.start()
         }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                model.becameActive()
+            }
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView(model: model)
         }
     }
 
     private func statusPill(h: CGFloat) -> some View {
-        let ok = !model.serverIP.isEmpty && model.beaconAlive && model.beaconIP == model.serverIP
         let color: Color
         if model.serverIP.isEmpty {
             color = model.beaconIP.isEmpty ? .orange : .yellow
         } else {
-            color = ok ? .green : .red
+            color = model.ackAlive ? .green : .red
         }
         let text: String
         if model.serverIP.isEmpty {
             text = model.beaconIP.isEmpty ? "поиск ПК…" : "найден \(model.beaconIP) · тапни"
-        } else if ok {
+        } else if model.ackAlive {
             text = "PC \(model.serverIP)"
         } else {
             text = "PC \(model.serverIP) · нет ответа"
