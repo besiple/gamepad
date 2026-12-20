@@ -7,6 +7,7 @@ enum PadTheme {
     static let accent = Color(red: 0.463, green: 0.725, blue: 0.0)            // NVIDIA green #76B900
     static let accentUI = UIColor(red: 0.463, green: 0.725, blue: 0.0, alpha: 1.0)
     static let fillUI = UIColor(white: 1.0, alpha: 0.065)
+    static let stroke = Color.white.opacity(0.22)
     static let strokeUI = UIColor(white: 1.0, alpha: 0.22)
     static let iconUI = UIColor(white: 1.0, alpha: 0.80)
     static let label = Color.white.opacity(0.92)
