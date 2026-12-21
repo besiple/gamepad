@@ -27,10 +27,13 @@ Rumble (ПК → iPhone, unicast на порт отправителя, при и
 ## ПК (Arch Linux)
 
 ```bash
-./pc/igamepad_server.py                # режим геймпада (по умолчанию)
-./pc/igamepad_server.py --mode mouse   # запасной режим: стик = мышь, A = ЛКМ, dpad = стрелки, X/Y = Q/E, Back/Start = Esc
-./pc/igamepad_server.py --verbose      # логировать входящие пакеты
+padrun                 # запустить сервер в фоне (лог ~/.local/state/igamepad/server.log)
+padrun --mode mouse    # запасной режим: стик = мышь, A = ЛКМ, dpad = стрелки, X/Y = Q/E, Back/Start = Esc
+padrun --verbose       # логировать входящие пакеты и rumble
+padkill                # остановить сервер
 ```
+
+`padrun`/`padkill` лежат в `pc/` и слинкованы в `~/.local/bin`. Можно запускать и напрямую: `./pc/igamepad_server.py` (остановка `Ctrl+C`).
 
 Сервер печатает свой IP — он же автоматически попадёт в приложение (или введи вручную в настройках: тап по плашке сверху).
 Остановить: `Ctrl+C`. При выходе виртуальное устройство удаляется.

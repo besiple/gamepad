@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Остановка ПК-сервера iGamepad, запущенного через padrun (или вручную).
+set -euo pipefail
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/igamepad"
+PID_FILE="$STATE_DIR/server.pid"
+STOP_TIMEOUT="${IGAMEPAD_STOP_TIMEOUT:-5}"
+
+pid_is_server() {
+  local pid="$1"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  [[ -r "/proc/$pid/cmdline" ]] || return 1
+  local exe cmd
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
+  [[ "$exe" == *python* ]] || return 1
+  cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+  [[ "$cmd" == *"igamepad_server.py"* ]]
+}
+
+is_alive() {
+  local pid="$1"
+  [[ -r "/proc/$pid/stat" ]] || return 1
+  local state
+  state="$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null || true)"
+  [[ -n "$state" && "$state" != "Z" ]]
+}
+
+add_pid() {
+  local pid="$1" existing
+  for existing in "${pids[@]:-}"; do
+    [[ "$existing" == "$pid" ]] && return 0
+  done
+  pids+=("$pid")
+}
+
+pids=()
+if [[ -f "$PID_FILE" ]]; then
+  pid="$(tr -d '[:space:]' < "$PID_FILE" 2>/dev/null || true)"
+  if pid_is_server "$pid" && is_alive "$pid"; then
+    add_pid "$pid"
+  else
+    rm -f "$PID_FILE"
+  fi
+fi
+
+while IFS= read -r pid; do
+  [[ -n "$pid" ]] || continue
+  if pid_is_server "$pid" && is_alive "$pid"; then
+    add_pid "$pid"
+  fi
+done < <(pgrep -f -- 'igamepad_server\.py' 2>/dev/null || true)
+
+if (( ${#pids[@]} == 0 )); then
+  rm -f "$PID_FILE"
+  echo "iGamepad сервер не запущен."
+  exit 0
+fi
+
+for pid in "${pids[@]}"; do
+  echo "Останавливаю iGamepad сервер (PID $pid)..."
+  kill -TERM "$pid" 2>/dev/null || true
+done
+
+deadline=$(( $(date +%s) + STOP_TIMEOUT ))
+while true; do
+  still=0
+  for pid in "${pids[@]}"; do
+    if is_alive "$pid"; then
+      still=1
+    fi
+  done
+  (( still == 0 )) && break
+  if (( $(date +%s) >= deadline )); then
+    echo "Процесс не завершился за ${STOP_TIMEOUT} с, завершаю принудительно (SIGKILL)."
+    for pid in "${pids[@]}"; do
+      if is_alive "$pid"; then
+        kill -KILL "$pid" 2>/dev/null || true
+      fi
+    done
+    break
+  fi
+  sleep 0.2
+done
+
+rm -f "$PID_FILE"
+echo "iGamepad сервер остановлен."

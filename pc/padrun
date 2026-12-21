@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Запуск ПК-сервера iGamepad (виртуальный геймпад/мышь) в фоне.
+set -euo pipefail
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(cd "$(dirname "$SELF")" && pwd)"
+ROOT="${IGAMEPAD_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+SERVER="$ROOT/pc/igamepad_server.py"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/igamepad"
+PID_FILE="$STATE_DIR/server.pid"
+LOG_FILE="$STATE_DIR/server.log"
+
+pid_is_server() {
+  local pid="$1"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  [[ -r "/proc/$pid/cmdline" ]] || return 1
+  local exe cmd
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
+  [[ "$exe" == *python* ]] || return 1
+  cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+  [[ "$cmd" == *"igamepad_server.py"* ]]
+}
+
+is_alive() {
+  local pid="$1"
+  [[ -r "/proc/$pid/stat" ]] || return 1
+  local state
+  state="$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null || true)"
+  [[ -n "$state" && "$state" != "Z" ]]
+}
+
+find_running_pid() {
+  local pid
+  if [[ -f "$PID_FILE" ]]; then
+    pid="$(tr -d '[:space:]' < "$PID_FILE" 2>/dev/null || true)"
+    if pid_is_server "$pid" && is_alive "$pid"; then
+      printf '%s\n' "$pid"
+      return 0
+    fi
+    rm -f "$PID_FILE"
+  fi
+  while IFS= read -r pid; do
+    [[ -n "$pid" ]] || continue
+    if pid_is_server "$pid" && is_alive "$pid"; then
+      printf '%s\n' "$pid"
+      return 0
+    fi
+  done < <(pgrep -f -- 'igamepad_server\.py' 2>/dev/null || true)
+  return 1
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  cat <<EOF
+Использование: padrun [опции igamepad_server.py]
+  padrun                 запустить виртуальный Xbox 360 геймпад (UDP 53534, beacon 53536)
+  padrun --mode mouse    режим мыши/клавиатуры
+  padrun --verbose       логировать входящие пакеты и rumble
+  padrun --help          все опции сервера
+Остановить: padkill. Лог: $LOG_FILE
+EOF
+  exit 0
+fi
+
+if [[ ! -f "$SERVER" ]]; then
+  echo "Ошибка: не найден сервер: $SERVER" >&2
+  exit 1
+fi
+
+if [[ ! -r /dev/uinput || ! -w /dev/uinput ]]; then
+  echo "Ошибка: нет доступа к /dev/uinput (нужны права на запись; проверь: test -rw /dev/uinput)." >&2
+  exit 1
+fi
+
+mkdir -p "$STATE_DIR"
+
+run_pid="$(find_running_pid || true)"
+if [[ -n "$run_pid" ]]; then
+  echo "$run_pid" > "$PID_FILE" 2>/dev/null || true
+  echo "iGamepad сервер уже запущен (PID $run_pid)."
+  grep -E '^  (device|listen|beacon):' "$LOG_FILE" 2>/dev/null | tail -n 3 || true
+  echo "Лог: $LOG_FILE"
+  echo "Остановить: padkill"
+  exit 0
+fi
+
+printf '\n===== %s padrun %s =====\n' "$(date -Is)" "${*:-}" >> "$LOG_FILE"
+nohup python3 -u "$SERVER" "$@" >> "$LOG_FILE" 2>&1 < /dev/null &
+pid=$!
+echo "$pid" > "$PID_FILE"
+
+sleep 0.8
+if ! is_alive "$pid"; then
+  echo "Ошибка: сервер завершился при запуске. Последние строки лога ($LOG_FILE):" >&2
+  tail -n 20 "$LOG_FILE" >&2 || true
+  rm -f "$PID_FILE"
+  exit 1
+fi
+
+echo "iGamepad сервер запущен (PID $pid)."
+grep -E '^(iGamepad server ready|  (device|listen|beacon):)' "$LOG_FILE" | tail -n 4 || true
+echo "Лог:      $LOG_FILE"
+echo "Остановить: padkill"
