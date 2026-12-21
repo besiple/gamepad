@@ -38,12 +38,10 @@ final class RumblePlayer {
                     }
                 }
                 let params = [
-                    CHHapticDynamicParameter(relativeTime: 0,
-                                             parameterID: .hapticIntensityControl,
-                                             value: value),
-                    CHHapticDynamicParameter(relativeTime: 0,
-                                             parameterID: .hapticSharpnessControl,
-                                             value: 0.5)
+                    CHHapticDynamicParameter(parameterID: .hapticIntensityControl,
+                                             value: value, relativeTime: 0),
+                    CHHapticDynamicParameter(parameterID: .hapticSharpnessControl,
+                                             value: 0.5, relativeTime: 0)
                 ]
                 try? p.sendParameters(params, atTime: CHHapticTimeImmediate)
             } else {
