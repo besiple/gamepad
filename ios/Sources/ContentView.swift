@@ -15,8 +15,8 @@ struct ContentView: View {
             let bounds = geo.size
             let stick = h * 0.40           // each joystick diameter
             let dpad = h * 0.30            // D-pad diameter
-            let face = h * 0.14            // ABXY button diameter
-            let abxy = face * 2.88         // ABXY diamond size
+            let face = h * 0.14            // single ABXY button diameter
+            let abxy = face * 2.88         // ABXY diamond size (default)
             let sys = h * 0.085            // Back/Guide/Start circle
             let pillW = h * 0.20           // shoulder pill width
             let pillH = h * 0.078          // shoulder pill height
@@ -24,6 +24,7 @@ struct ContentView: View {
             let edgeTop = h * 0.035
             let edgeBottom = h * 0.045
             let gap = h * 0.02
+            let faceOff = face * 0.94
 
             // Default centers
             let lsC = CGPoint(x: edgeX + stick / 2, y: h - edgeBottom - stick / 2)
@@ -40,80 +41,74 @@ struct ContentView: View {
             let rbC = CGPoint(x: w - edgeX - pillW / 2, y: edgeTop + pillH / 2)
             let rtC = CGPoint(x: w - edgeX - pillW - gap - pillW / 2, y: edgeTop + pillH / 2)
 
+            // A/B/X/Y are separate items. Migrate layouts saved by older builds
+            // where the whole diamond was one "abxy" item.
+            let legacy = model.layout["abxy"]
+            let aC = faceCenter("a", legacy: legacy, diamond: abxyC, offset: faceOff, w: w, h: h)
+            let bC = faceCenter("b", legacy: legacy, diamond: abxyC, offset: faceOff, w: w, h: h)
+            let xC = faceCenter("x", legacy: legacy, diamond: abxyC, offset: faceOff, w: w, h: h)
+            let yC = faceCenter("y", legacy: legacy, diamond: abxyC, offset: faceOff, w: w, h: h)
+
             ZStack {
-                // Background: soft radial vignette
-                RadialGradient(colors: [PadTheme.bgCenter, PadTheme.bgEdge],
-                               center: .center, startRadius: 0,
-                               endRadius: max(w, h) * 0.72)
+                PadBackgroundView(style: model.background)
 
                 // Joysticks: left = movement, right = camera
-                PadItem(id: "lstick", size: CGSize(width: stick, height: stick),
-                        defaultCenter: lsC, bounds: bounds, model: model) {
-                    JoystickView(diameter: stick) { x, y in model.setLeftStick(x, y) }
-                }
-                PadItem(id: "rstick", size: CGSize(width: stick, height: stick),
-                        defaultCenter: rsC, bounds: bounds, model: model) {
-                    JoystickView(diameter: stick) { x, y in model.setRightStick(x, y) }
-                }
+                StickItemView(id: "lstick", baseDiameter: stick, defaultCenter: lsC,
+                              bounds: bounds, model: model, isLeft: true)
+                StickItemView(id: "rstick", baseDiameter: stick, defaultCenter: rsC,
+                              bounds: bounds, model: model, isLeft: false)
 
                 // D-pad
-                PadItem(id: "dpad", size: CGSize(width: dpad, height: dpad),
-                        defaultCenter: dpadC, bounds: bounds, model: model) {
-                    DPadView(model: model, diameter: dpad)
-                }
+                DPadItemView(baseDiameter: dpad, defaultCenter: dpadC, bounds: bounds, model: model)
 
-                // ABXY
-                PadItem(id: "abxy", size: CGSize(width: abxy, height: abxy),
-                        defaultCenter: abxyC, bounds: bounds, model: model) {
-                    ABXYView(model: model, btn: face)
-                }
+                // ABXY: four independent, resizable buttons
+                FaceButtonItem(id: "y", title: "Y", bit: PadButton.y, color: FaceButtonItem.yellow,
+                               baseSize: face, defaultCenter: yC, bounds: bounds, model: model)
+                FaceButtonItem(id: "x", title: "X", bit: PadButton.x, color: FaceButtonItem.blue,
+                               baseSize: face, defaultCenter: xC, bounds: bounds, model: model)
+                FaceButtonItem(id: "b", title: "B", bit: PadButton.b, color: FaceButtonItem.red,
+                               baseSize: face, defaultCenter: bC, bounds: bounds, model: model)
+                FaceButtonItem(id: "a", title: "A", bit: PadButton.a, color: FaceButtonItem.green,
+                               baseSize: face, defaultCenter: aC, bounds: bounds, model: model)
 
                 // Shoulders
-                PadItem(id: "lb", size: CGSize(width: pillW, height: pillH),
-                        defaultCenter: lbC, bounds: bounds, model: model) {
-                    PadButtonView("LB", width: pillW, height: pillH, corner: pillH / 2,
-                                  textSize: h * 0.036, bit: PadButton.lb, model: model)
-                }
-                PadItem(id: "lt", size: CGSize(width: pillW, height: pillH),
-                        defaultCenter: ltC, bounds: bounds, model: model) {
-                    PadButtonView("LT", width: pillW, height: pillH, corner: pillH / 2,
-                                  textSize: h * 0.036, bit: PadButton.lt, model: model)
-                }
-                PadItem(id: "rt", size: CGSize(width: pillW, height: pillH),
-                        defaultCenter: rtC, bounds: bounds, model: model) {
-                    PadButtonView("RT", width: pillW, height: pillH, corner: pillH / 2,
-                                  textSize: h * 0.036, bit: PadButton.rt, model: model)
-                }
-                PadItem(id: "rb", size: CGSize(width: pillW, height: pillH),
-                        defaultCenter: rbC, bounds: bounds, model: model) {
-                    PadButtonView("RB", width: pillW, height: pillH, corner: pillH / 2,
-                                  textSize: h * 0.036, bit: PadButton.rb, model: model)
-                }
+                LabeledPadItem(id: "lb", title: "LB", symbol: nil, bit: PadButton.lb,
+                               baseWidth: pillW, baseHeight: pillH, baseCorner: pillH / 2,
+                               baseText: h * 0.036, defaultCenter: lbC, bounds: bounds, model: model)
+                LabeledPadItem(id: "lt", title: "LT", symbol: nil, bit: PadButton.lt,
+                               baseWidth: pillW, baseHeight: pillH, baseCorner: pillH / 2,
+                               baseText: h * 0.036, defaultCenter: ltC, bounds: bounds, model: model)
+                LabeledPadItem(id: "rt", title: "RT", symbol: nil, bit: PadButton.rt,
+                               baseWidth: pillW, baseHeight: pillH, baseCorner: pillH / 2,
+                               baseText: h * 0.036, defaultCenter: rtC, bounds: bounds, model: model)
+                LabeledPadItem(id: "rb", title: "RB", symbol: nil, bit: PadButton.rb,
+                               baseWidth: pillW, baseHeight: pillH, baseCorner: pillH / 2,
+                               baseText: h * 0.036, defaultCenter: rbC, bounds: bounds, model: model)
 
                 // System buttons
-                PadItem(id: "back", size: CGSize(width: sys, height: sys),
-                        defaultCenter: backC, bounds: bounds, model: model) {
-                    PadButtonView("Back", symbol: "rectangle.on.rectangle",
-                                  width: sys, height: sys, corner: sys / 2,
-                                  textSize: h * 0.032, bit: PadButton.back, model: model)
-                }
-                PadItem(id: "guide", size: CGSize(width: sys, height: sys),
-                        defaultCenter: guideC, bounds: bounds, model: model) {
-                    PadButtonView("Guide", symbol: "smallcircle.filled.circle",
-                                  width: sys, height: sys, corner: sys / 2,
-                                  textSize: h * 0.034, bit: PadButton.guide, model: model)
-                }
-                PadItem(id: "start", size: CGSize(width: sys, height: sys),
-                        defaultCenter: startC, bounds: bounds, model: model) {
-                    PadButtonView("Start", symbol: "line.3.horizontal",
-                                  width: sys, height: sys, corner: sys / 2,
-                                  textSize: h * 0.034, bit: PadButton.start, model: model)
+                LabeledPadItem(id: "back", title: "Back", symbol: "rectangle.on.rectangle",
+                               bit: PadButton.back, baseWidth: sys, baseHeight: sys, baseCorner: sys / 2,
+                               baseText: h * 0.032, defaultCenter: backC, bounds: bounds, model: model)
+                LabeledPadItem(id: "guide", title: "Guide", symbol: "smallcircle.filled.circle",
+                               bit: PadButton.guide, baseWidth: sys, baseHeight: sys, baseCorner: sys / 2,
+                               baseText: h * 0.034, defaultCenter: guideC, bounds: bounds, model: model)
+                LabeledPadItem(id: "start", title: "Start", symbol: "line.3.horizontal",
+                               bit: PadButton.start, baseWidth: sys, baseHeight: sys, baseCorner: sys / 2,
+                               baseText: h * 0.034, defaultCenter: startC, bounds: bounds, model: model)
+
+                // Edit mode: size bar at the bottom
+                if model.editMode {
+                    EditBottomBar(model: model, h: h)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, h * 0.018)
+                        .zIndex(65)
                 }
 
                 // Top center: status pill or edit-mode controls
                 topBar(h: h)
             }
             .frame(width: w, height: h)
+            .coordinateSpace(name: padCanvasSpace)
         }
         .ignoresSafeArea()
         .onAppear {
@@ -129,6 +124,22 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(model: model)
+        }
+    }
+
+    private func faceCenter(_ id: String, legacy: PadPosition?, diamond: CGPoint,
+                            offset: CGFloat, w: CGFloat, h: CGFloat) -> CGPoint {
+        let base: CGPoint
+        if let p = legacy, model.layout[id] == nil {
+            base = CGPoint(x: p.x * w, y: p.y * h)
+        } else {
+            base = diamond
+        }
+        switch id {
+        case "y": return CGPoint(x: base.x, y: base.y - offset)
+        case "x": return CGPoint(x: base.x - offset, y: base.y)
+        case "b": return CGPoint(x: base.x + offset, y: base.y)
+        default:  return CGPoint(x: base.x, y: base.y + offset)
         }
     }
 
@@ -218,36 +229,158 @@ struct ContentView: View {
     }
 }
 
-// MARK: - ABXY diamond
+// MARK: - Pad items (move with PadItem; size comes from model.scales)
 
-struct ABXYView: View {
-    let model: PadModel
-    let btn: CGFloat
+struct StickItemView: View {
+    let id: String
+    let baseDiameter: CGFloat
+    let defaultCenter: CGPoint
+    let bounds: CGSize
+    @ObservedObject var model: PadModel
+    let isLeft: Bool
 
     var body: some View {
-        let off = btn * 0.94
-        let green = UIColor(red: 0.30, green: 0.80, blue: 0.34, alpha: 1.0)
-        let red = UIColor(red: 0.97, green: 0.38, blue: 0.34, alpha: 1.0)
-        let blue = UIColor(red: 0.32, green: 0.62, blue: 0.98, alpha: 1.0)
-        let yellow = UIColor(red: 0.97, green: 0.80, blue: 0.30, alpha: 1.0)
-        ZStack {
-            face("Y", bit: PadButton.y, color: yellow, x: 0, y: -off)
-            face("X", bit: PadButton.x, color: blue, x: -off, y: 0)
-            face("B", bit: PadButton.b, color: red, x: off, y: 0)
-            face("A", bit: PadButton.a, color: green, x: 0, y: off)
+        let d = baseDiameter * model.scale(for: id)
+        PadItem(id: id, size: CGSize(width: d, height: d),
+                defaultCenter: defaultCenter, bounds: bounds, model: model) {
+            JoystickView(diameter: d) { x, y in
+                if isLeft {
+                    model.setLeftStick(x, y)
+                } else {
+                    model.setRightStick(x, y)
+                }
+            }
         }
-        .frame(width: off * 2 + btn, height: off * 2 + btn)
+    }
+}
+
+struct DPadItemView: View {
+    let baseDiameter: CGFloat
+    let defaultCenter: CGPoint
+    let bounds: CGSize
+    @ObservedObject var model: PadModel
+
+    var body: some View {
+        let d = baseDiameter * model.scale(for: "dpad")
+        PadItem(id: "dpad", size: CGSize(width: d, height: d),
+                defaultCenter: defaultCenter, bounds: bounds, model: model) {
+            DPadView(model: model, diameter: d)
+        }
+    }
+}
+
+struct FaceButtonItem: View {
+    static let green = UIColor(red: 0.30, green: 0.80, blue: 0.34, alpha: 1.0)
+    static let red = UIColor(red: 0.97, green: 0.38, blue: 0.34, alpha: 1.0)
+    static let blue = UIColor(red: 0.32, green: 0.62, blue: 0.98, alpha: 1.0)
+    static let yellow = UIColor(red: 0.97, green: 0.80, blue: 0.30, alpha: 1.0)
+
+    let id: String
+    let title: String
+    let bit: UInt32
+    let color: UIColor
+    let baseSize: CGFloat
+    let defaultCenter: CGPoint
+    let bounds: CGSize
+    @ObservedObject var model: PadModel
+
+    var body: some View {
+        let size = baseSize * model.scale(for: id)
+        PadItem(id: id, size: CGSize(width: size, height: size),
+                defaultCenter: defaultCenter, bounds: bounds, model: model) {
+            PadButtonView(title, width: size, height: size, corner: size / 2,
+                          textSize: size * 0.46,
+                          labelColor: Color(color),
+                          pressed: color.withAlphaComponent(0.50),
+                          pressedStroke: color.withAlphaComponent(0.95),
+                          glow: color, bit: bit, model: model)
+        }
+    }
+}
+
+struct LabeledPadItem: View {
+    let id: String
+    let title: String
+    let symbol: String?
+    let bit: UInt32
+    let baseWidth: CGFloat
+    let baseHeight: CGFloat
+    let baseCorner: CGFloat
+    let baseText: CGFloat
+    let defaultCenter: CGPoint
+    let bounds: CGSize
+    @ObservedObject var model: PadModel
+
+    var body: some View {
+        let s = model.scale(for: id)
+        let width = baseWidth * s
+        let height = baseHeight * s
+        PadItem(id: id, size: CGSize(width: width, height: height),
+                defaultCenter: defaultCenter, bounds: bounds, model: model) {
+            PadButtonView(title, symbol: symbol, width: width, height: height,
+                          corner: baseCorner * s, textSize: baseText * s,
+                          bit: bit, model: model)
+        }
+    }
+}
+
+// MARK: - Edit bar (selected item size)
+
+struct EditBottomBar: View {
+    @ObservedObject var model: PadModel
+    let h: CGFloat
+
+    var body: some View {
+        Group {
+            if let id = model.selectedItem {
+                let s = Double(model.scale(for: id))
+                HStack(spacing: h * 0.022) {
+                    Text(PadItemNames.title(id))
+                        .font(.system(size: h * 0.032, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.92))
+                        .lineLimit(1)
+                        .frame(minWidth: h * 0.26, alignment: .leading)
+                    stepButton("minus") {
+                        model.setScale(id, s - 0.05)
+                    }
+                    Slider(value: Binding(get: { Double(model.scale(for: id)) },
+                                          set: { model.setScale(id, $0) }),
+                           in: 0.5...2.0, step: 0.05)
+                        .tint(PadTheme.accent)
+                        .frame(width: h * 0.38)
+                    stepButton("plus") {
+                        model.setScale(id, s + 0.05)
+                    }
+                    Text("\(Int((s * 100).rounded()))%")
+                        .font(.system(size: h * 0.03, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundColor(.white.opacity(0.9))
+                        .frame(width: h * 0.11, alignment: .trailing)
+                }
+                .padding(.horizontal, h * 0.03)
+                .padding(.vertical, h * 0.016)
+                .background(Capsule().fill(Color(red: 0.07, green: 0.075, blue: 0.09).opacity(0.94)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
+            } else {
+                Text("Тапни элемент → размер · тяни → переместить")
+                    .font(.system(size: h * 0.03, weight: .medium))
+                    .foregroundColor(.white.opacity(0.8))
+                    .padding(.horizontal, h * 0.035)
+                    .padding(.vertical, h * 0.016)
+                    .background(Capsule().fill(Color(red: 0.07, green: 0.075, blue: 0.09).opacity(0.88)))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            }
+        }
     }
 
-    private func face(_ title: String, bit: UInt32, color: UIColor, x: CGFloat, y: CGFloat) -> some View {
-        PadButtonView(title,
-                      width: btn, height: btn, corner: btn / 2,
-                      textSize: btn * 0.46,
-                      labelColor: Color(color),
-                      pressed: color.withAlphaComponent(0.50),
-                      pressedStroke: color.withAlphaComponent(0.95),
-                      glow: color,
-                      bit: bit, model: model)
-            .offset(x: x, y: y)
+    private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: h * 0.03, weight: .bold))
+                .foregroundColor(.black)
+                .frame(width: h * 0.085, height: h * 0.085)
+                .background(Circle().fill(PadTheme.accent))
+        }
+        .buttonStyle(.plain)
     }
 }

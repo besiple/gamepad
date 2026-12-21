@@ -32,6 +32,17 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    HStack(spacing: 4) {
+                        ForEach(PadBackground.allCases) { bg in
+                            backgroundButton(bg)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                } header: {
+                    Text("Фон экрана")
+                }
+
+                Section {
                     HStack {
                         Text("Прозрачность")
                         Slider(value: $model.controlOpacity, in: 0.25...1.0, step: 0.05)
@@ -49,17 +60,17 @@ struct SettingsView: View {
                     } label: {
                         HStack {
                             Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
-                            Text("Настроить расположение")
+                            Text("Настроить расположение и размер")
                         }
                     }
-                    Button("Сбросить раскладку") {
+                    Button("Сбросить раскладку и размеры") {
                         model.resetLayout()
                     }
                     .disabled(!model.hasCustomLayout)
                 } header: {
                     Text("Экран и управление")
                 } footer: {
-                    Text("«Настроить расположение» — перетаскивай любые элементы геймпада по экрану, затем нажми «Готово». Позиции и прозрачность сохраняются автоматически. Вибрация игры работает, если сервер запущен на ПК и игра поддерживает геймпад-вибро.")
+                    Text("В режиме настройки тяни любой элемент, чтобы переместить его; тапни элемент и двигай ползунок или кнопки −/+ внизу, чтобы изменить размер (50–200%). Кнопки A/B/X/Y, стики, D-pad, курки и системные кнопки двигаются и масштабируются независимо. Позиции, размеры, фон и прозрачность сохраняются автоматически. Вибрация игры работает, если сервер запущен на ПК и игра поддерживает геймпад-вибро.")
                 }
             }
             .tint(accent)
@@ -74,5 +85,37 @@ struct SettingsView: View {
         .onAppear {
             ipText = model.serverIP
         }
+    }
+
+    private func backgroundButton(_ bg: PadBackground) -> some View {
+        let selected = model.background == bg
+        return Button {
+            model.background = bg
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    PadBackgroundView(style: bg)
+                        .frame(width: 62, height: 42)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(selected ? accent : Color.white.opacity(0.18), lineWidth: selected ? 2.5 : 1)
+                        .frame(width: 62, height: 42)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .heavy))
+                            .foregroundColor(.white)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(accent))
+                    }
+                }
+                Text(bg.title)
+                    .font(.caption)
+                    .fontWeight(selected ? .semibold : .regular)
+                    .foregroundColor(selected ? .primary : .secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

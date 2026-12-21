@@ -190,8 +190,9 @@ def find_event_node(name):
 GAMEPAD_BUTTONS = {
     0: BTN_SOUTH,    # A
     1: BTN_EAST,     # B
-    2: BTN_WEST,     # X
-    3: BTN_NORTH,    # Y
+    # Linux/SDL report BTN_NORTH (0x133) as X and BTN_WEST (0x134) as Y.
+    2: BTN_NORTH,    # X (BTN_X)
+    3: BTN_WEST,     # Y (BTN_Y)
     4: BTN_TL,       # LB
     5: BTN_TR,       # RB
     6: BTN_TL2,      # LT (digital)

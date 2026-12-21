@@ -37,6 +37,28 @@ struct PadPosition: Codable, Equatable {
     var y: Double
 }
 
+enum PadItemNames {
+    static func title(_ id: String) -> String {
+        switch id {
+        case "lstick": return "Левый стик"
+        case "rstick": return "Правый стик"
+        case "dpad":   return "D-pad"
+        case "a":      return "Кнопка A"
+        case "b":      return "Кнопка B"
+        case "x":      return "Кнопка X"
+        case "y":      return "Кнопка Y"
+        case "lb":     return "LB"
+        case "lt":     return "LT"
+        case "rb":     return "RB"
+        case "rt":     return "RT"
+        case "back":   return "Back"
+        case "guide":  return "Guide"
+        case "start":  return "Start"
+        default:       return id
+        }
+    }
+}
+
 final class PadModel: ObservableObject {
     static let inputPort: UInt16 = 53534
     static let beaconPort: UInt16 = 53536
@@ -61,7 +83,15 @@ final class PadModel: ObservableObject {
     @Published var beaconAlive: Bool = false
     @Published var ackAlive: Bool = false
 
-    @Published var editMode = false
+    @Published var editMode = false {
+        didSet { if !editMode { selectedItem = nil } }
+    }
+
+    @Published var selectedItem: String?
+
+    @Published var background: PadBackground {
+        didSet { UserDefaults.standard.set(background.rawValue, forKey: "backgroundStyle") }
+    }
 
     @Published var controlOpacity: Double {
         didSet { UserDefaults.standard.set(controlOpacity, forKey: "controlOpacity") }
@@ -78,6 +108,15 @@ final class PadModel: ObservableObject {
         didSet {
             if let data = try? JSONEncoder().encode(layout) {
                 UserDefaults.standard.set(data, forKey: "padLayout")
+            }
+        }
+    }
+
+    /// Per-control size multiplier (1.0 = default, 0.5...2.0).
+    @Published var scales: [String: Double] {
+        didSet {
+            if let data = try? JSONEncoder().encode(scales) {
+                UserDefaults.standard.set(data, forKey: "padScales")
             }
         }
     }
@@ -108,6 +147,8 @@ final class PadModel: ObservableObject {
         let d = UserDefaults.standard
         serverIP = d.string(forKey: "serverIP") ?? ""
         autoDiscover = d.object(forKey: "autoDiscover") as? Bool ?? true
+        background = d.string(forKey: "backgroundStyle")
+            .flatMap(PadBackground.init(rawValue:)) ?? .black
         controlOpacity = d.object(forKey: "controlOpacity") as? Double ?? 0.92
         hapticsEnabled = d.object(forKey: "hapticsEnabled") as? Bool ?? true
         if let data = d.data(forKey: "padLayout"),
@@ -116,11 +157,19 @@ final class PadModel: ObservableObject {
         } else {
             layout = [:]
         }
+        if let data = d.data(forKey: "padScales"),
+           let saved = try? JSONDecoder().decode([String: Double].self, from: data) {
+            scales = saved
+        } else {
+            scales = [:]
+        }
     }
 
     // MARK: - Layout
 
-    var hasCustomLayout: Bool { !layout.isEmpty }
+    var hasCustomLayout: Bool {
+        !layout.isEmpty || scales.values.contains { abs($0 - 1.0) > 0.001 }
+    }
 
     func setPosition(_ id: String, x: Double, y: Double) {
         var next = layout
@@ -128,8 +177,25 @@ final class PadModel: ObservableObject {
         layout = next
     }
 
+    func scale(for id: String) -> CGFloat {
+        CGFloat(scales[id] ?? 1.0)
+    }
+
+    func setScale(_ id: String, _ value: Double) {
+        var next = scales
+        let clamped = min(max(value, 0.5), 2.0)
+        if abs(clamped - 1.0) < 0.001 {
+            next.removeValue(forKey: id)
+        } else {
+            next[id] = (clamped * 100).rounded() / 100
+        }
+        scales = next
+    }
+
     func resetLayout() {
         layout = [:]
+        scales = [:]
+        selectedItem = nil
     }
 
     func start() {
