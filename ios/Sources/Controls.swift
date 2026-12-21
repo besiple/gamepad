@@ -23,6 +23,7 @@ final class TouchButtonUIView: UIView {
     var normalStroke: UIColor = PadTheme.strokeUI
     var pressedStroke: UIColor = PadTheme.accentUI
     var glowColor: UIColor = PadTheme.accentUI
+    var haptics = true
     var onDown: (() -> Void)?
     var onUp: (() -> Void)?
 
@@ -48,7 +49,9 @@ final class TouchButtonUIView: UIView {
         if !down {
             down = true
             apply(down: true)
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if haptics {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
             onDown?()
         }
     }
@@ -92,6 +95,7 @@ struct TouchButtonRepresentable: UIViewRepresentable {
     var normalStroke: UIColor = PadTheme.strokeUI
     var pressedStroke: UIColor = PadTheme.accentUI
     var glow: UIColor = PadTheme.accentUI
+    var haptics = true
     let corner: CGFloat
     let onDown: () -> Void
     let onUp: () -> Void
@@ -106,6 +110,7 @@ struct TouchButtonRepresentable: UIViewRepresentable {
         v.normalStroke = normalStroke
         v.pressedStroke = pressedStroke
         v.glowColor = glow
+        v.haptics = haptics
         v.onDown = onDown
         v.onUp = onUp
         if v.layer.cornerRadius != corner {
@@ -163,6 +168,7 @@ struct PadButtonView: View {
                 pressed: pressed,
                 pressedStroke: pressedStroke,
                 glow: glow,
+                haptics: model.hapticsEnabled,
                 corner: corner,
                 onDown: { model.press(bit) },
                 onUp: { model.release(bit) }
@@ -233,15 +239,18 @@ final class JoystickUIView: UIView {
             dx /= m
             dy /= m
         }
-        let dead: CGFloat = 0.08
+        // Soft response: tiny dead zone + concave curve so the stick responds
+        // long before reaching the edges (games add their own dead zone).
+        let dead: CGFloat = 0.03
         let mm = (dx * dx + dy * dy).squareRoot()
         if mm < dead {
             dx = 0
             dy = 0
         } else {
-            let k = (mm - dead) / (1 - dead) / mm
-            dx *= k
-            dy *= k
+            let t = (mm - dead) / (1 - dead)
+            let shaped = CGFloat(pow(Double(t), 0.68))
+            dx = dx / mm * shaped
+            dy = dy / mm * shaped
         }
         onChange?(dx, dy)
     }
@@ -303,6 +312,7 @@ struct JoystickView: View {
 
 final class DPadUIView: UIView {
     var onBit: ((UInt32, Bool) -> Void)?
+    var haptics = true
 
     private let upView = UIImageView()
     private let downView = UIImageView()
@@ -383,7 +393,7 @@ final class DPadUIView: UIView {
         if dx > treshold { bits |= PadButton.right }
         if dy < -treshold { bits |= PadButton.up }
         if dy > treshold { bits |= PadButton.down }
-        if bits != current {
+        if bits != current && haptics {
             UISelectionFeedbackGenerator().selectionChanged()
         }
         set(bits)
@@ -423,6 +433,7 @@ struct DPadRepresentable: UIViewRepresentable {
     }
 
     private func configure(_ v: DPadUIView) {
+        v.haptics = model.hapticsEnabled
         v.onBit = { bit, down in
             if down {
                 model.press(bit)

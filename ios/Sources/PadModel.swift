@@ -32,6 +32,11 @@ private func appendI16(_ d: inout Data, _ v: Int16) {
     withUnsafeBytes(of: &x) { d.append(contentsOf: $0) }
 }
 
+struct PadPosition: Codable, Equatable {
+    var x: Double
+    var y: Double
+}
+
 final class PadModel: ObservableObject {
     static let inputPort: UInt16 = 53534
     static let beaconPort: UInt16 = 53536
@@ -55,6 +60,29 @@ final class PadModel: ObservableObject {
     @Published var beaconIP: String = ""
     @Published var beaconAlive: Bool = false
     @Published var ackAlive: Bool = false
+
+    @Published var editMode = false
+
+    @Published var controlOpacity: Double {
+        didSet { UserDefaults.standard.set(controlOpacity, forKey: "controlOpacity") }
+    }
+
+    @Published var hapticsEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(hapticsEnabled, forKey: "hapticsEnabled")
+            if !hapticsEnabled { rumble.stop() }
+        }
+    }
+
+    @Published var layout: [String: PadPosition] {
+        didSet {
+            if let data = try? JSONEncoder().encode(layout) {
+                UserDefaults.standard.set(data, forKey: "padLayout")
+            }
+        }
+    }
+
+    let rumble = RumblePlayer()
 
     private let lock = NSLock()
     private var buttons: UInt32 = 0
@@ -80,6 +108,28 @@ final class PadModel: ObservableObject {
         let d = UserDefaults.standard
         serverIP = d.string(forKey: "serverIP") ?? ""
         autoDiscover = d.object(forKey: "autoDiscover") as? Bool ?? true
+        controlOpacity = d.object(forKey: "controlOpacity") as? Double ?? 0.92
+        hapticsEnabled = d.object(forKey: "hapticsEnabled") as? Bool ?? true
+        if let data = d.data(forKey: "padLayout"),
+           let saved = try? JSONDecoder().decode([String: PadPosition].self, from: data) {
+            layout = saved
+        } else {
+            layout = [:]
+        }
+    }
+
+    // MARK: - Layout
+
+    var hasCustomLayout: Bool { !layout.isEmpty }
+
+    func setPosition(_ id: String, x: Double, y: Double) {
+        var next = layout
+        next[id] = PadPosition(x: min(max(x, 0.02), 0.98), y: min(max(y, 0.02), 0.98))
+        layout = next
+    }
+
+    func resetLayout() {
+        layout = [:]
     }
 
     func start() {
@@ -161,13 +211,37 @@ final class PadModel: ObservableObject {
     private func receiveAck(_ conn: NWConnection) {
         conn.receiveMessage { [weak self, weak conn] data, _, _, error in
             guard let self = self, let conn = conn, error == nil else { return }
-            if let data = data, let text = String(data: data, encoding: .utf8), text.hasPrefix("IGP2") {
-                DispatchQueue.main.async { self.handleAck() }
+            if let data = data, let text = String(data: data, encoding: .utf8) {
+                DispatchQueue.main.async { self.handleServerText(text) }
             }
             if self.sender === conn {
                 self.receiveAck(conn)
             }
         }
+    }
+
+    private func handleServerText(_ text: String) {
+        if text.hasPrefix("IGP2") {
+            handleAck()
+            return
+        }
+        if text.hasPrefix("IGP3") {
+            let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
+            guard parts.count >= 3,
+                  let strong = Double(parts[1]),
+                  let weak = Double(parts[2]) else { return }
+            guard hapticsEnabled else {
+                rumble.stop()
+                return
+            }
+            let level = Float(max(strong, weak) / 255.0)
+            rumble.setLevel(level)
+        }
+    }
+
+    /// Called when the app goes to background: stop any running rumble.
+    func suspend() {
+        rumble.stop()
     }
 
     private func handleAck() {

@@ -10,88 +10,110 @@ struct ContentView: View {
 
     var body: some View {
         GeometryReader { geo in
+            let w = geo.size.width
             let h = geo.size.height
+            let bounds = geo.size
             let stick = h * 0.40           // each joystick diameter
-            let dpad = h * 0.30           // D-pad diameter
-            let face = h * 0.14           // ABXY button diameter
-            let sys = h * 0.085           // Back/Guide/Start circle
-            let pillW = h * 0.20          // shoulder pill width
-            let pillH = h * 0.078         // shoulder pill height
+            let dpad = h * 0.30            // D-pad diameter
+            let face = h * 0.14            // ABXY button diameter
+            let abxy = face * 2.88         // ABXY diamond size
+            let sys = h * 0.085            // Back/Guide/Start circle
+            let pillW = h * 0.20           // shoulder pill width
+            let pillH = h * 0.078          // shoulder pill height
             let edgeX = h * 0.045
             let edgeTop = h * 0.035
             let edgeBottom = h * 0.045
             let gap = h * 0.02
 
+            // Default centers
+            let lsC = CGPoint(x: edgeX + stick / 2, y: h - edgeBottom - stick / 2)
+            let rsC = CGPoint(x: w - edgeX - stick / 2, y: h - edgeBottom - stick / 2)
+            let dpadC = CGPoint(x: lsC.x, y: lsC.y - stick / 2 - gap - dpad / 2)
+            let abxyC = CGPoint(x: rsC.x, y: rsC.y - stick / 2 - gap - abxy / 2)
+            let sysY = h * 0.13 + sys / 2
+            let sysStep = sys + h * 0.04
+            let backC = CGPoint(x: w / 2 - sysStep, y: sysY)
+            let guideC = CGPoint(x: w / 2, y: sysY)
+            let startC = CGPoint(x: w / 2 + sysStep, y: sysY)
+            let lbC = CGPoint(x: edgeX + pillW / 2, y: edgeTop + pillH / 2)
+            let ltC = CGPoint(x: edgeX + pillW + gap + pillW / 2, y: edgeTop + pillH / 2)
+            let rbC = CGPoint(x: w - edgeX - pillW / 2, y: edgeTop + pillH / 2)
+            let rtC = CGPoint(x: w - edgeX - pillW - gap - pillW / 2, y: edgeTop + pillH / 2)
+
             ZStack {
                 // Background: soft radial vignette
                 RadialGradient(colors: [PadTheme.bgCenter, PadTheme.bgEdge],
-                               center: .center, startRadius: 0, endRadius: max(geo.size.width, geo.size.height) * 0.72)
+                               center: .center, startRadius: 0,
+                               endRadius: max(w, h) * 0.72)
 
-                // LB / LT (top left)
-                HStack(spacing: gap) {
+                // Joysticks: left = movement, right = camera
+                PadItem(id: "lstick", size: CGSize(width: stick, height: stick),
+                        defaultCenter: lsC, bounds: bounds, model: model) {
+                    JoystickView(diameter: stick) { x, y in model.setLeftStick(x, y) }
+                }
+                PadItem(id: "rstick", size: CGSize(width: stick, height: stick),
+                        defaultCenter: rsC, bounds: bounds, model: model) {
+                    JoystickView(diameter: stick) { x, y in model.setRightStick(x, y) }
+                }
+
+                // D-pad
+                PadItem(id: "dpad", size: CGSize(width: dpad, height: dpad),
+                        defaultCenter: dpadC, bounds: bounds, model: model) {
+                    DPadView(model: model, diameter: dpad)
+                }
+
+                // ABXY
+                PadItem(id: "abxy", size: CGSize(width: abxy, height: abxy),
+                        defaultCenter: abxyC, bounds: bounds, model: model) {
+                    ABXYView(model: model, btn: face)
+                }
+
+                // Shoulders
+                PadItem(id: "lb", size: CGSize(width: pillW, height: pillH),
+                        defaultCenter: lbC, bounds: bounds, model: model) {
                     PadButtonView("LB", width: pillW, height: pillH, corner: pillH / 2,
                                   textSize: h * 0.036, bit: PadButton.lb, model: model)
+                }
+                PadItem(id: "lt", size: CGSize(width: pillW, height: pillH),
+                        defaultCenter: ltC, bounds: bounds, model: model) {
                     PadButtonView("LT", width: pillW, height: pillH, corner: pillH / 2,
                                   textSize: h * 0.036, bit: PadButton.lt, model: model)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(.leading, edgeX)
-                .padding(.top, edgeTop)
-
-                // RT / RB (top right)
-                HStack(spacing: gap) {
+                PadItem(id: "rt", size: CGSize(width: pillW, height: pillH),
+                        defaultCenter: rtC, bounds: bounds, model: model) {
                     PadButtonView("RT", width: pillW, height: pillH, corner: pillH / 2,
                                   textSize: h * 0.036, bit: PadButton.rt, model: model)
+                }
+                PadItem(id: "rb", size: CGSize(width: pillW, height: pillH),
+                        defaultCenter: rbC, bounds: bounds, model: model) {
                     PadButtonView("RB", width: pillW, height: pillH, corner: pillH / 2,
                                   textSize: h * 0.036, bit: PadButton.rb, model: model)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.trailing, edgeX)
-                .padding(.top, edgeTop)
 
-                // Left column: D-pad above left joystick (movement)
-                VStack(spacing: gap) {
-                    DPadView(model: model, diameter: dpad)
-                    JoystickView(diameter: stick) { x, y in
-                        model.setLeftStick(x, y)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(.leading, edgeX)
-                .padding(.bottom, edgeBottom)
-
-                // Right column: ABXY above right joystick (camera)
-                VStack(spacing: gap) {
-                    ABXYView(model: model, btn: face)
-                    JoystickView(diameter: stick) { x, y in
-                        model.setRightStick(x, y)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.trailing, edgeX)
-                .padding(.bottom, edgeBottom)
-
-                // Status pill (top center)
-                statusPill(h: h)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .padding(.top, h * 0.022)
-
-                // Back / Guide / Start (center)
-                HStack(spacing: h * 0.04) {
+                // System buttons
+                PadItem(id: "back", size: CGSize(width: sys, height: sys),
+                        defaultCenter: backC, bounds: bounds, model: model) {
                     PadButtonView("Back", symbol: "rectangle.on.rectangle",
                                   width: sys, height: sys, corner: sys / 2,
                                   textSize: h * 0.032, bit: PadButton.back, model: model)
+                }
+                PadItem(id: "guide", size: CGSize(width: sys, height: sys),
+                        defaultCenter: guideC, bounds: bounds, model: model) {
                     PadButtonView("Guide", symbol: "smallcircle.filled.circle",
                                   width: sys, height: sys, corner: sys / 2,
                                   textSize: h * 0.034, bit: PadButton.guide, model: model)
+                }
+                PadItem(id: "start", size: CGSize(width: sys, height: sys),
+                        defaultCenter: startC, bounds: bounds, model: model) {
                     PadButtonView("Start", symbol: "line.3.horizontal",
                                   width: sys, height: sys, corner: sys / 2,
                                   textSize: h * 0.034, bit: PadButton.start, model: model)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.top, h * 0.13)
+
+                // Top center: status pill or edit-mode controls
+                topBar(h: h)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(width: w, height: h)
         }
         .ignoresSafeArea()
         .onAppear {
@@ -101,10 +123,58 @@ struct ContentView: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 model.becameActive()
+            } else {
+                model.suspend()
             }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(model: model)
+        }
+    }
+
+    // MARK: - Top bar
+
+    @ViewBuilder
+    private func topBar(h: CGFloat) -> some View {
+        if model.editMode {
+            HStack(spacing: h * 0.02) {
+                Button {
+                    model.resetLayout()
+                } label: {
+                    Text("Сброс")
+                        .font(.system(size: h * 0.028, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.8))
+                        .padding(.horizontal, h * 0.03)
+                        .padding(.vertical, h * 0.014)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    model.editMode = false
+                } label: {
+                    HStack(spacing: h * 0.012) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: h * 0.026, weight: .bold))
+                        Text("Готово")
+                            .font(.system(size: h * 0.028, weight: .bold))
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, h * 0.035)
+                    .padding(.vertical, h * 0.014)
+                    .background(Capsule().fill(PadTheme.accent))
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.top, h * 0.022)
+            .zIndex(60)
+        } else {
+            statusPill(h: h)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, h * 0.022)
+                .zIndex(60)
         }
     }
 

@@ -2,7 +2,7 @@
 
 iPhone как геймпад для Linux-ПК. Без App Store, без рекламы, без облака — всё по локальному Wi-Fi.
 
-- **ios/** — нативное iOS-приложение (SwiftUI, iOS 15+): экранный геймпад в стиле NVIDIA GeForce NOW overlay — два стика (левый: движение, правый: камера), D-pad, ABXY, LB/RB/LT/RT, Back/Guide/Start; автопоиск ПК по UDP-broadcast, ручной ввод IP.
+- **ios/** — нативное iOS-приложение (SwiftUI, iOS 15+): экранный геймпад в стиле NVIDIA GeForce NOW overlay — два стика (левый: движение, правый: камера; мягкий отклик с малой мёртвой зоной), D-pad, ABXY, LB/RB/LT/RT, Back/Guide/Start; настраиваемая раскладка (перетаскивание элементов), прозрачность, вибрация игры (CoreHaptics) и отклик кнопок; автопоиск ПК по UDP-broadcast, ручной ввод IP.
 - **pc/igamepad_server.py** — сервер для Linux (чистый Python 3, без зависимостей): принимает пакеты по UDP и создаёт через `/dev/uinput` виртуальный **Xbox 360-геймпад** (`045e:028e`) — его видят SDL, Wine/Proton и нативные игры.
 - **.github/workflows/build.yml** — сборка неподписанного `.ipa` на macOS-раннере GitHub Actions (артефакт `iGamepad-ipa`).
 
@@ -21,6 +21,8 @@ iPhone как геймпад для Linux-ПК. Без App Store, без рек�
 Beacon (ПК → iPhone, UDP broadcast **53536**, раз в секунду): `IGP1 <ip> <port>\n`.
 
 ACK (ПК → iPhone, unicast-ответ на каждый входной пакет, с того же порта 53534): `IGP2\n`. Плашка в приложении зелёная, только пока приходят ACK; если ответов нет 2.5 с — красная «нет ответа».
+
+Rumble (ПК → iPhone, unicast на порт отправителя, при изменении и каждые 0.5 с пока активно): `IGP3 <strong> <weak>\n`, силы 0..255. Сервер получает force-feedback от игры через uinput (`FF_RUMBLE`, виртуальный пад рекламирует `EV_FF`/`FF_RUMBLE`) и пересылает на телефон; приложение воспроизводит вибрацию через CoreHaptics (Taptic Engine), авто-стоп через 1.5 с без обновлений.
 
 ## ПК (Arch Linux)
 

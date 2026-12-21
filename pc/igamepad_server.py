@@ -31,9 +31,11 @@ import sys
 import time
 
 # ---------------------------------------------------------------- uinput ----
-EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
+EV_SYN, EV_KEY, EV_REL, EV_ABS, EV_FF, EV_UINPUT = 0, 1, 2, 3, 0x15, 0x101
 SYN_REPORT = 0
 BUS_USB = 0x03
+FF_RUMBLE = 0x50
+UI_FF_UPLOAD, UI_FF_ERASE = 1, 2
 
 UI_DEV_CREATE = 0x5501
 UI_DEV_DESTROY = 0x5502
@@ -43,6 +45,11 @@ UI_SET_EVBIT = 0x40045564
 UI_SET_KEYBIT = 0x40045565
 UI_SET_RELBIT = 0x40045566
 UI_SET_ABSBIT = 0x40045567
+UI_SET_FFBIT = 0x4004556B
+UI_BEGIN_FF_UPLOAD = 0xC06855C8
+UI_END_FF_UPLOAD = 0x406855C9
+UI_BEGIN_FF_ERASE = 0xC00C55CA
+UI_END_FF_ERASE = 0x400C55CB
 
 # input-event-codes
 BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST = 0x130, 0x131, 0x133, 0x134
@@ -70,15 +77,19 @@ def _ev(etype, code, value):
 
 class UInputDevice:
     def __init__(self, name, bustype, vendor, product, version,
-                 keys=(), abs_axes=None, rel_axes=()):
+                 keys=(), abs_axes=None, rel_axes=(), ff_effects=0):
         abs_axes = abs_axes or {}
-        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        self.fd = os.open("/dev/uinput", os.O_RDWR | os.O_NONBLOCK)
+        self._readbuf = b""
         try:
             fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
             if rel_axes:
                 fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_REL)
             if abs_axes:
                 fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_ABS)
+            if ff_effects:
+                fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_FF)
+                fcntl.ioctl(self.fd, UI_SET_FFBIT, FF_RUMBLE)
             for key in keys:
                 fcntl.ioctl(self.fd, UI_SET_KEYBIT, key)
             for rel in rel_axes:
@@ -90,7 +101,7 @@ class UInputDevice:
                 fcntl.ioctl(self.fd, UI_ABS_SETUP, info)
             # struct uinput_setup { input_id(4 x u16); name[80]; u32 ff_effects_max }
             setup = struct.pack("<HHHH80sI", bustype, vendor, product, version,
-                                name.encode("utf-8")[:79], 0)
+                                name.encode("utf-8")[:79], ff_effects)
             fcntl.ioctl(self.fd, UI_DEV_SETUP, setup)
             fcntl.ioctl(self.fd, UI_DEV_CREATE)
         except Exception:
@@ -107,6 +118,45 @@ class UInputDevice:
             os.write(self.fd, buf)
         except BlockingIOError:
             pass
+
+    def read_events(self):
+        """Read pending input events from the uinput fd (FF requests/playback)."""
+        events = []
+        try:
+            data = os.read(self.fd, 8192)
+            if data:
+                self._readbuf += data
+        except (BlockingIOError, InterruptedError):
+            pass
+        while len(self._readbuf) >= 24:
+            chunk, self._readbuf = self._readbuf[:24], self._readbuf[24:]
+            etype, code, value = struct.unpack_from("<HHi", chunk, 16)
+            events.append((etype, code, value))
+        return events
+
+    def ff_upload(self, request_id):
+        """Answer UI_FF_UPLOAD; return (effect_id, strong, weak) for rumble effects."""
+        buf = bytearray(104)
+        struct.pack_into("<Ii", buf, 0, request_id, 0)
+        fcntl.ioctl(self.fd, UI_BEGIN_FF_UPLOAD, buf, True)
+        effect = bytes(buf[8:56])
+        etype, effect_id = struct.unpack_from("<Hh", effect, 0)
+        strong = weak = 0
+        if etype == FF_RUMBLE:
+            strong, weak = struct.unpack_from("<HH", effect, 16)
+        struct.pack_into("<i", buf, 4, 0)
+        fcntl.ioctl(self.fd, UI_END_FF_UPLOAD, buf)
+        return effect_id, strong, weak
+
+    def ff_erase(self, request_id):
+        """Answer UI_FF_ERASE; return erased effect id."""
+        buf = bytearray(12)
+        struct.pack_into("<IiI", buf, 0, request_id, 0, 0)
+        fcntl.ioctl(self.fd, UI_BEGIN_FF_ERASE, buf, True)
+        _, _, effect_id = struct.unpack_from("<IiI", buf, 0)
+        struct.pack_into("<i", buf, 4, 0)
+        fcntl.ioctl(self.fd, UI_END_FF_ERASE, buf)
+        return effect_id
 
     def close(self):
         try:
@@ -171,11 +221,15 @@ class VirtualGamepad:
             ABS_HAT0Y: (-1, 1, 0, 0),
         }
         self.dev = UInputDevice(self.NAME, BUS_USB, 0x045E, 0x028E, 0x0114,
-                                keys=sorted(GAMEPAD_BUTTONS.values()), abs_axes=abs_axes)
+                                keys=sorted(GAMEPAD_BUTTONS.values()), abs_axes=abs_axes,
+                                ff_effects=16)
         self.title = self.NAME
         self.event_name = self.NAME
         self.prev_buttons = 0
         self.prev_axes = {a: 0 for a in abs_axes}
+        self.ff_effects = {}
+        self.ff_active = set()
+        self.rumble = (0, 0)
 
     def apply(self, buttons, lx, ly, rx, ry, lt, rt):
         events = []
@@ -210,6 +264,37 @@ class VirtualGamepad:
 
     def reset(self):
         self.apply(0, 0, 0, 0, 0, 0, 0)
+
+    def pump_ff(self):
+        """Handle force-feedback requests from the kernel/game.
+
+        Returns (strong, weak) in 0..255 when the rumble state changed, else None.
+        """
+        for etype, code, value in self.dev.read_events():
+            if etype == EV_UINPUT:
+                try:
+                    if code == UI_FF_UPLOAD:
+                        effect_id, strong, weak = self.dev.ff_upload(value)
+                        self.ff_effects[effect_id] = (strong, weak)
+                    elif code == UI_FF_ERASE:
+                        effect_id = self.dev.ff_erase(value)
+                        self.ff_effects.pop(effect_id, None)
+                        self.ff_active.discard(effect_id)
+                except OSError:
+                    pass
+            elif etype == EV_FF:
+                if value:
+                    self.ff_active.add(code)
+                else:
+                    self.ff_active.discard(code)
+
+        strong = max([self.ff_effects.get(i, (0, 0))[0] for i in self.ff_active] or [0])
+        weak = max([self.ff_effects.get(i, (0, 0))[1] for i in self.ff_active] or [0])
+        new = ((strong * 255 + 32767) // 65535, (weak * 255 + 32767) // 65535)
+        if new != self.rumble:
+            self.rumble = new
+            return new
+        return None
 
     def close(self):
         self.dev.close()
@@ -350,6 +435,17 @@ def main():
     last_packet = time.monotonic()
     last_beacon = 0.0
     state_active = False
+    client_addr = None
+    last_rumble = (0, 0)
+    last_rumble_sent = 0.0
+
+    def send_rumble(addr, value):
+        nonlocal last_rumble_sent
+        try:
+            sock.sendto(f"IGP3 {value[0]} {value[1]}\n".encode(), addr)
+            last_rumble_sent = time.monotonic()
+        except OSError:
+            pass
 
     try:
         while running:
@@ -366,9 +462,28 @@ def main():
                     pass
                 last_beacon = now
 
+            wait = [sock]
+            ff_fd = None
+            if args.mode == "gamepad" and hasattr(pad, "pump_ff"):
+                ff_fd = pad.dev.fd
+                wait.append(ff_fd)
+
             timeout = 0.05
-            r, _, _ = select.select([sock], [], [], timeout)
-            if r:
+            r, _, _ = select.select(wait, [], [], timeout)
+
+            if ff_fd is not None and ff_fd in r:
+                changed = pad.pump_ff()
+                if changed is not None:
+                    last_rumble = changed
+                    if client_addr is not None:
+                        send_rumble(client_addr, changed)
+                        if args.verbose:
+                            print(f"rumble: {changed}")
+
+            if client_addr is not None and last_rumble != (0, 0) and now - last_rumble_sent >= 0.5:
+                send_rumble(client_addr, last_rumble)
+
+            if sock in r:
                 try:
                     data, addr = sock.recvfrom(256)
                 except OSError:
@@ -377,6 +492,7 @@ def main():
                 parsed = parse_packet(data) if data else None
                 if parsed is not None:
                     pad.apply(*parsed)
+                    client_addr = addr
                     try:
                         sock.sendto(b"IGP2\n", addr)
                     except OSError:
@@ -390,6 +506,10 @@ def main():
             if args.watchdog > 0 and state_active and time.monotonic() - last_packet > args.watchdog:
                 pad.reset()
                 state_active = False
+                if args.mode == "gamepad":
+                    last_rumble = (0, 0)
+                    if client_addr is not None:
+                        send_rumble(client_addr, (0, 0))
                 if args.verbose:
                     print("watchdog: inputs released")
     finally:
